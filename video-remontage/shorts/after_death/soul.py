@@ -151,7 +151,7 @@ def overlay(frame, part, num, title, sub, src, ar, lt, dur, last):
     comp(frame, TOPSH)
     out_k = 0 if last else eio((lt - (dur - 0.35)) / 0.35)
     ta = ease((lt - 0.15) / 0.5) * (1 - out_k)
-    put(frame, RC.plain_text(f"ПУТЬ ДУШИ  ·  ЧАСТЬ {part} / 3", F_TOP, GOLD + (255,), tracking=3), W / 2, 150, 1.0)
+    put(frame, RC.plain_text(f"ПУТЬ ДУШИ  ·  ЧАСТЬ {LABEL[part]}", F_TOP, GOLD + (255,), tracking=3), W / 2, 150, 1.0)
     if num:
         put(frame, RC.plain_text(num, RC.serif(40, 600), GOLD + (255,)), W / 2, 1440, ta)
     nm = RC.gold_text(title, RC.fit_serif(title, W - 120, 96), tracking=4)
@@ -161,7 +161,14 @@ def overlay(frame, part, num, title, sub, src, ar, lt, dur, last):
     if src:
         put(frame, RC.plain_text(src, RC.F_SRC, (214, 178, 112, 255)), W / 2, 1735, ease((lt - 0.8) / 0.5) * (1 - out_k))
     if ar:
-        put(frame, RC.plain_text(ar, RC.F_AR, (250, 226, 170, 255), direction="rtl"), W / 2, 300, ease((lt - 0.6) / 0.8) * (1 - out_k))
+        im = RC.plain_text(ar, RC.F_AR, (250, 226, 170, 255), direction="rtl")
+        sh = Image.new("RGBA", (im.width + 120, im.height + 120), (10, 8, 6, 0))
+        m = Image.new("L", sh.size, 0)
+        m.paste(im.getchannel("A"), (60, 60))
+        sh.putalpha(m.filter(ImageFilter.GaussianBlur(22)).point(lambda v: min(255, int(v * 2.2))))
+        k = ease((lt - 0.6) / 0.8) * (1 - out_k)
+        put(frame, sh, W / 2, 300, k * 0.85)
+        put(frame, im, W / 2, 300, k)
 
 
 # ---------------------------------------------------------------- PART 1
@@ -218,6 +225,23 @@ def drop(d, x, y, r, a, color=LIGHT):
     pts += [(x + r, y), (x, y + r * 2.1), (x - r, y)]
     d.polygon(pts, fill=rgba(color, a))
     d.ellipse((x - r, y - r, x + r, y + r), fill=rgba(color, a))
+
+
+def draw_person(ld, TS, gyw, z, S):
+    """Person lying under a blanket, head to the left (world x ~ 350..770)."""
+    # the person lying (head to the left): pillow, head resting on it, body under a draped blanket
+    pl = [TS(398 + 52 * math.cos(u), gyw - 20 + 15 * math.sin(u)) for u in np.linspace(0, 2 * math.pi, 40)]
+    ld.polygon(pl, fill=rgba((226, 210, 180), 1))
+    hc, hr = TS(404, gyw - 44), 23 * z * S
+    ld.ellipse((hc[0] - hr, hc[1] - hr, hc[0] + hr, hc[1] + hr), fill=rgba(CREAM, 1))
+    prof = [(426, -2), (436, -24), (458, -36), (490, -38), (530, -33), (568, -30), (600, -33), (632, -34),
+            (668, -28), (705, -22), (732, -24), (748, -30), (758, -18), (762, -2)]
+    top = catmull([(x, gyw - 8 + yv) for x, yv in prof])
+    body = [TS(x, y) for x, y in top] + [TS(764, gyw - 6), TS(424, gyw - 6)]
+    ld.polygon(body, fill=rgba((240, 230, 210), 1))
+    for pts in (((470, -30), (500, -20), (520, -10)), ((585, -26), (610, -16), (625, -8)), ((680, -20), (700, -12), (712, -6))):
+        ld.line([TS(x, gyw - 8 + yv) for x, yv in catmull(list(pts), 6)], fill=rgba((196, 180, 152), 1), width=3, joint="curve")
+    ld.line([TS(x, y + 7) for x, y in top[4:40]], fill=rgba((214, 176, 110), 0.7), width=3, joint="curve")  # blanket edge
 
 
 def part1(t, si, lt, dur, segs, tl):
@@ -277,19 +301,7 @@ def part1(t, si, lt, dur, segs, tl):
     # carpet
     c0, c1 = TS(335, gyw - 10), TS(770, gyw + 6)
     ld.rounded_rectangle((c0[0], c0[1], c1[0], c1[1]), 6, fill=rgba((118, 34, 44), 1), outline=rgba(GOLD, 0.9), width=3)
-    # the person lying (head to the left): pillow, head resting on it, body under a draped blanket
-    pl = [TS(398 + 52 * math.cos(u), gyw - 20 + 15 * math.sin(u)) for u in np.linspace(0, 2 * math.pi, 40)]
-    ld.polygon(pl, fill=rgba((226, 210, 180), 1))
-    hc, hr = TS(404, gyw - 44), 23 * z * S
-    ld.ellipse((hc[0] - hr, hc[1] - hr, hc[0] + hr, hc[1] + hr), fill=rgba(CREAM, 1))
-    prof = [(426, -2), (436, -24), (458, -36), (490, -38), (530, -33), (568, -30), (600, -33), (632, -34),
-            (668, -28), (705, -22), (732, -24), (748, -30), (758, -18), (762, -2)]
-    top = catmull([(x, gyw - 8 + yv) for x, yv in prof])
-    body = [TS(x, y) for x, y in top] + [TS(764, gyw - 6), TS(424, gyw - 6)]
-    ld.polygon(body, fill=rgba((240, 230, 210), 1))
-    for pts in (((470, -30), (500, -20), (520, -10)), ((585, -26), (610, -16), (625, -8)), ((680, -20), (700, -12), (712, -6))):
-        ld.line([TS(x, gyw - 8 + yv) for x, yv in catmull(list(pts), 6)], fill=rgba((196, 180, 152), 1), width=3, joint="curve")
-    ld.line([TS(x, y + 7) for x, y in top[4:40]], fill=rgba((214, 176, 110), 0.7), width=3, joint="curve")  # blanket edge
+    draw_person(ld, TS, gyw, z, S)
     comp(frame, lay.resize((W, H), Image.LANCZOS))
     d = ImageDraw.Draw(frame, "RGBA")
     # oil lamp with a warm glow
@@ -378,14 +390,18 @@ def part2(t, si, lt, dur, segs, tl):
         cy = lerp(top, 0, eio((t - a3) / max(b3 - a3, 1)))
     frame = sky(cy, t)
     d = ImageDraw.Draw(frame, "RGBA")
-    orb_y = 1000 if t < a3 else lerp(1000, HZ + 30 - 60, eio((t - a3) / max(b3 - a3, 1)))
+    orb_y = 760 if t < a3 else lerp(760, HZ + 30 - 60, eio((t - a3) / max(b3 - a3, 1)))
     for n, gh in enumerate(GATES):
         y = HZ + cy - gh
         if -400 < y < H + 450:
             # opens as the soul approaches it from below
             open_k = clamp(((cy + HZ - orb_y) - (gh - 520)) / 250)
-            sky_gate(d, W / 2, y, 1.0, 1.0, open_k, n)
-            put(frame, RC.plain_text(str(n + 1), RC.serif(46, 700), GOLD + (255,)), W / 2 + 175, y - 330, 0.9)
+            ga = clamp((y - 520) / 260)  # fade out before reaching the text at the top
+            if ga > 0:
+                if open_k > 0:
+                    soft_glow(frame, W / 2, y - 190, 200, EMER_L, 0.45 * open_k * ga)
+                sky_gate(d, W / 2, y, 1.0, ga, open_k, n)
+                put(frame, RC.plain_text(str(n + 1), RC.serif(46, 700), GOLD + (255,)), W / 2 + 175, y - 330, 0.9 * ga)
             d = ImageDraw.Draw(frame, "RGBA")
     for k in range(10):  # clouds at low altitude
         ch = 500 + k * 120
@@ -396,12 +412,27 @@ def part2(t, si, lt, dur, segs, tl):
                 d.ellipse((x + j * 70 - 90, y - 40 - 15 * (j % 2), x + j * 70 + 90, y + 30), fill=rgba((230, 220, 200), 0.05))
     if t >= a2:  # the seventh heaven: radiance
         k = clamp((t - a2) / 2.0) * (1 - clamp((t - a3) / 1.5))
-        glow_dot(d, W / 2, 500, 60 * k + 1, k, (255, 255, 240), n=10, spread=1.1)
+        soft_glow(frame, W / 2, 520, 380, (255, 255, 240), 0.9 * k)
+        soft_glow(frame, W / 2, 520, 120, (255, 255, 250), k)
+        d = ImageDraw.Draw(frame, "RGBA")
     ground(frame, cy, t)
     d = ImageDraw.Draw(frame, "RGBA")
     if HZ + cy < H + 100:
-        lying_figure(d, W / 2, HZ + cy + 26, 300, 1)
-    soul_orb(d, W / 2 + 18 * math.sin(t), orb_y, 22, 1 - 0.7 * clamp((t - (b3 - 0.6)) / 0.6), t)
+        lay = Image.new("RGBA", (W * 2, H * 2), (0, 0, 0, 0))
+        gyw = HZ + 30
+        def TS(x, y):
+            return ((W / 2 + (x - 540)) * 2, (HZ + cy + 26 + (y - gyw)) * 2)
+        c0, c1 = TS(335, gyw - 10), TS(770, gyw + 6)
+        ld = ImageDraw.Draw(lay)
+        ld.rounded_rectangle((c0[0], c0[1], c1[0], c1[1]), 6, fill=rgba((118, 34, 44), 1), outline=rgba(GOLD, 0.9), width=3)
+        draw_person(ld, TS, gyw, 1.0, 2)
+        comp(frame, lay.resize((W, H), Image.LANCZOS))
+        d = ImageDraw.Draw(frame, "RGBA")
+    sa = 1 - 0.7 * clamp((t - (b3 - 0.6)) / 0.6)
+    ox = W / 2 + 18 * math.sin(t)
+    soft_glow(frame, ox, orb_y + 6, 64, (255, 246, 222), 0.8 * sa)
+    d = ImageDraw.Draw(frame, "RGBA")
+    drop(d, ox, orb_y, 15, 0.95 * sa)
     return frame
 
 
@@ -507,7 +538,25 @@ def part3(t, si, lt, dur, segs, tl):
     return frame
 
 
-PARTS = {1: (part1, P1), 2: (part2, P2), 3: (part3, P3)}
+P12 = P1[:4] + [("НАЧАЛО ПУТИ", "душа отправляется ввысь", "")] + P2[1:3] + [("ВОЗВРАЩЕНИЕ", "главное испытание — во второй части  →", "")]
+
+
+def part12(t, si, lt, dur, segs, tl):
+    """Parts 1 and 2 as one film: the last minute, then the climb through the seven skies."""
+    tl1 = tl[0:5]
+    tl2 = [tl[4], tl[5], tl[6], tl[7]]
+    sw, xf = tl[5][0] - 0.25, 1.0
+    if t < sw - xf / 2:
+        return part1(t, si, lt, dur, segs, tl1)
+    if t > sw + xf / 2:
+        return part2(t, si, lt, dur, segs, tl2)
+    a = part1(t, si, lt, dur, segs, tl1)
+    b = part2(t, si, lt, dur, segs, tl2)
+    return Image.blend(a, b, eio((t - (sw - xf / 2)) / xf))
+
+
+LABEL = {1: "1 / 3", 2: "2 / 3", 3: "2 / 2", 12: "1 / 2"}
+PARTS = {1: (part1, P1), 2: (part2, P2), 3: (part3, P3), 12: (part12, P12)}
 
 
 def timeline(part):
@@ -534,7 +583,7 @@ def frame_at(part, t):
     frame = fn(t, si, t - s0, s1 - s0, None, tl)
     title, sub, ar = meta[si]
     num = "" if si == 0 else f"{si:02d}"
-    src = SRC if si in (2,) or (part == 3 and si in (5, 6)) else ""
+    src = SRC if si in (2,) or (part == 3 and si in (5, 6)) or (part == 12 and si == 6) else ""
     if part == 3 and si == 5:
         src = "Коран 14:27 · аль-Бухари 1369"
     overlay(frame, part, num, title, sub, src, ar, t - s0, s1 - s0, si == len(tl) - 1)
