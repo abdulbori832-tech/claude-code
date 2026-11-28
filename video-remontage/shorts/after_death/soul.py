@@ -174,32 +174,171 @@ P1 = [  # title, sub, arabic
 ]
 
 
+ANGEL_GLOW = (np.exp(-(((np.arange(W)[None, :] - W / 2) / 650) ** 2 + ((np.arange(H)[:, None] + 150) / 900) ** 2)))[..., None] \
+    * np.array((255, 236, 200), np.float32)
+DRIFT = np.random.default_rng(31).random((46, 4))
+
+
+_SPR = {}
+
+
+def soft_glow(frame, x, y, r, color, strength):
+    """Smooth gaussian glow (no banding) blended onto the RGB frame."""
+    if strength <= 0.01 or r < 2:
+        return
+    R = int(r * 3)
+    key = (R, color)
+    if key not in _SPR:
+        g = np.exp(-((np.arange(-R, R + 1)[None, :] ** 2 + np.arange(-R, R + 1)[:, None] ** 2) / (2 * r * r)))
+        im = Image.new("RGBA", (2 * R + 1, 2 * R + 1), color + (0,))
+        im.putalpha(Image.fromarray((g * 255).astype(np.uint8)))
+        _SPR[key] = im
+    sp = _SPR[key]
+    if strength < 1:
+        sp = sp.copy(); sp.putalpha(sp.getchannel("A").point(lambda v: int(v * strength)))
+    frame.paste(sp, (int(x - R), int(y - R)), sp)
+
+
+def catmull(pts, n=8):
+    out = []
+    P = [pts[0]] + pts + [pts[-1]]
+    for i in range(1, len(P) - 2):
+        p0, p1, p2, p3 = P[i - 1], P[i], P[i + 1], P[i + 2]
+        for k in range(n):
+            u = k / n
+            out.append(tuple(0.5 * ((2 * p1[j]) + (-p0[j] + p2[j]) * u + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * u * u
+                                    + (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * u ** 3) for j in range(2)))
+    out.append(pts[-1])
+    return out
+
+
+def drop(d, x, y, r, a, color=LIGHT):
+    """Glowing drop, tail pointing down (rising drop)."""
+    pts = [(x + r * math.cos(u), y + r * math.sin(u)) for u in np.linspace(-math.pi, 0, 20)]
+    pts += [(x + r, y), (x, y + r * 2.1), (x - r, y)]
+    d.polygon(pts, fill=rgba(color, a))
+    d.ellipse((x - r, y - r, x + r, y + r), fill=rgba(color, a))
+
+
 def part1(t, si, lt, dur, segs, tl):
-    t_soul = tl[3][0]
-    t_cliff = tl[4][0]
-    cy = 1500 * eio((t - t_cliff) / max(tl[4][1] - t_cliff, 1)) if t >= t_cliff else 0
-    frame = sky(cy, t)
+    tA, tC, tS, tE = tl[1][0], tl[2][0], tl[3][0], tl[4][0]
+    end = tl[4][1] + 1.0
+    up = eio((t - tE) / max(end - tE, 1)) if t > tE else 0.0
+    z = 1.0 + 0.9 * eio(t / max(tS + 1.5, 1))          # slow push-in on the person
+    z = lerp(z, 1.05, up)
+    cy = 1500 * up                                       # tilt up after the soul at the end
+    FX, FY = 540, 1135                                    # world focus point (the person)
+
+    def T(x, y):
+        return (540 + (x - FX) * z, 1080 + cy + (y - FY) * z)
+
+    frame = sky(cy * 0.6, t)
+    # the angels: radiance from above that brightens the sky, wide soft rays, drifting light
+    ang = clamp((t - tA) / 2.5) * (1 - 0.7 * up)
+    if ang > 0:
+        arr = np.asarray(frame, np.float32)
+        arr = arr + (ANGEL_GLOW - arr) * (0.55 * ang * np.exp(-((np.arange(H)[:, None, None]) / 1400)))
+        frame = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8))
+        d = ImageDraw.Draw(frame, "RGBA")
+        sx, sy = 540, -260
+        gx, gy = T(FX, FY)
+        for i in range(9):
+            a0 = -0.55 + i * 0.137 + 0.05 * math.sin(t * 0.3 + i)
+            wv = 0.035 + 0.02 * math.sin(t * 0.7 + i * 1.7)
+            L = 2600
+            p1 = (sx + L * math.sin(a0 - wv), sy + L * math.cos(a0 - wv))
+            p2 = (sx + L * math.sin(a0 + wv), sy + L * math.cos(a0 + wv))
+            d.polygon([(sx, sy), p1, p2], fill=rgba((255, 240, 205), ang * (0.05 + 0.03 * math.sin(t + i))))
     d = ImageDraw.Draw(frame, "RGBA")
-    beams = clamp((t - tl[1][0]) / 1.5)
-    gy = HZ + cy + 30
-    px = W * 0.5
-    if beams > 0:
-        light_beams(d, [px - 200, px, px + 200], 0, gy - 10, beams * (1 - 0.6 * clamp((t - t_cliff) / 2)), t)
-    ground(frame, cy, t)
+    # world layer (supersampled): dunes, ground, tent, carpet, the person
+    S = 2
+    lay = Image.new("RGBA", (W * S, H * S), (0, 0, 0, 0))
+    ld = ImageDraw.Draw(lay)
+    def TS(x, y):
+        X, Y = T(x, y); return (X * S, Y * S)
+    for base, amp, f1, f2, ph, c in ((-80, 80, 2.2, 5.1, 0.3, (58, 42, 34)), (-14, 26, 3.0, 7.3, 1.1, (40, 30, 24))):
+        pts = []
+        for X in range(-20, W + 30, 10):
+            wx = FX + (X - 540) / z
+            pts.append(TS(wx, HZ + 30 + F.ridge(wx, base, amp, f1, f2, ph)))
+        ld.polygon(pts + [(W * S, H * S), (0, H * S)], fill=rgba(c, 1))
+    gpts = []
+    for X in range(-20, W + 30, 10):
+        wx = FX + (X - 540) / z
+        gpts.append(TS(wx, HZ + 30 + F.ridge(wx, 30, 6, 1.3, 3.1, 2.0)))
+    ld.polygon(gpts + [(W * S, H * S), (0, H * S)], fill=rgba((22, 16, 13), 1))
+    ld.line(gpts, fill=rgba(GOLD, 0.85), width=4, joint="curve")
+    gyw = HZ + 30 + F.ridge(FX, 30, 6, 1.3, 3.1, 2.0)    # ground height under the person (world)
+    # tent
+    tx = 215
+    ld.polygon([TS(tx - 230, gyw + 4), TS(tx, gyw - 300), TS(tx + 230, gyw + 4)], fill=rgba((48, 35, 28), 1), outline=rgba(GOLD, 0.7))
+    ld.polygon([TS(tx - 45, gyw + 4), TS(tx, gyw - 120), TS(tx + 45, gyw + 4)], fill=rgba((255, 196, 120), 0.55))
+    ld.line([TS(tx, gyw - 300), TS(tx, gyw - 340)], fill=rgba(GOLD, 1), width=4)
+    # carpet
+    c0, c1 = TS(335, gyw - 10), TS(770, gyw + 6)
+    ld.rounded_rectangle((c0[0], c0[1], c1[0], c1[1]), 6, fill=rgba((118, 34, 44), 1), outline=rgba(GOLD, 0.9), width=3)
+    # the person lying (head to the left): pillow, head resting on it, body under a draped blanket
+    pl = [TS(398 + 52 * math.cos(u), gyw - 20 + 15 * math.sin(u)) for u in np.linspace(0, 2 * math.pi, 40)]
+    ld.polygon(pl, fill=rgba((226, 210, 180), 1))
+    hc, hr = TS(404, gyw - 44), 23 * z * S
+    ld.ellipse((hc[0] - hr, hc[1] - hr, hc[0] + hr, hc[1] + hr), fill=rgba(CREAM, 1))
+    prof = [(426, -2), (436, -24), (458, -36), (490, -38), (530, -33), (568, -30), (600, -33), (632, -34),
+            (668, -28), (705, -22), (732, -24), (748, -30), (758, -18), (762, -2)]
+    top = catmull([(x, gyw - 8 + yv) for x, yv in prof])
+    body = [TS(x, y) for x, y in top] + [TS(764, gyw - 6), TS(424, gyw - 6)]
+    ld.polygon(body, fill=rgba((240, 230, 210), 1))
+    for pts in (((470, -30), (500, -20), (520, -10)), ((585, -26), (610, -16), (625, -8)), ((680, -20), (700, -12), (712, -6))):
+        ld.line([TS(x, gyw - 8 + yv) for x, yv in catmull(list(pts), 6)], fill=rgba((196, 180, 152), 1), width=3, joint="curve")
+    ld.line([TS(x, y + 7) for x, y in top[4:40]], fill=rgba((214, 176, 110), 0.7), width=3, joint="curve")  # blanket edge
+    comp(frame, lay.resize((W, H), Image.LANCZOS))
     d = ImageDraw.Draw(frame, "RGBA")
-    tent(d, W * 0.2, gy - 6, 0.8, 1)
-    lying_figure(d, px, gy - 4, 300, 1)
-    if t >= tl[2][0]:  # light gathers at the head
-        k = clamp((t - tl[2][0]) / 1.2) * (1 - clamp((t - t_soul) / 1.0))
-        glow_dot(d, px - 140, gy - 40, 10 + 8 * k, k * 0.8)
-    if t >= t_soul:
-        k = eio((t - t_soul) / max(tl[3][1] - t_soul, 1))
-        # the soul gathers like a drop, then rises
-        oy = gy - 60 - 420 * k
-        if t >= t_cliff:
-            oy = min(oy, 760)
-        r = 10 + 14 * clamp((t - t_soul) / 0.8)
-        soul_orb(d, px + 20 * math.sin(t), oy, r, 1, t)
+    # oil lamp with a warm glow
+    lx, ly = T(810, gyw - 6)
+    soft_glow(frame, lx + 30 * z, ly - 30 * z, 60 * z, (255, 190, 110), 0.55 + 0.05 * math.sin(t * 9))
+    d = ImageDraw.Draw(frame, "RGBA")
+    d.ellipse((lx + 24 * z, ly - 46 * z, lx + 36 * z, ly - 26 * z), fill=rgba((255, 236, 180), 1))
+    d.ellipse((lx - 24 * z, ly - 22 * z, lx + 24 * z, ly + 2 * z), fill=rgba(GOLD, 1))
+    d.polygon([(lx + 14 * z, ly - 18 * z), (lx + 40 * z, ly - 26 * z), (lx + 36 * z, ly - 14 * z)], fill=rgba(GOLD, 1))
+    # call: light gathers around the head
+    hx, hy = T(392, gyw - 50)
+    if t >= tC:
+        k = clamp((t - tC) / 1.5) * (1 - clamp((t - tS - 1.0) / 1.2))
+        soft_glow(frame, hx, hy, 70 * z, (255, 245, 220), 0.6 * k)
+        d = ImageDraw.Draw(frame, "RGBA")
+    # drifting particles of light (the angels' presence)
+    if ang > 0:
+        for x0, y0, sp, ph in DRIFT:
+            f = (t * (0.04 + 0.05 * sp) + ph) % 1
+            x = x0 * W + 40 * math.sin(t * 0.8 + ph * 9)
+            y = -40 + f * (H * 0.7)
+            r = 2 + 3 * sp
+            d.ellipse((x - r, y - r * 1.8, x + r, y + r * 1.8), fill=rgba((255, 244, 214), ang * (0.25 + 0.5 * sp) * (1 - f)))
+    # the soul: a drop forms over the chest, detaches with ripples, rises
+    if t >= tS:
+        cx, cyw = 500, gyw - 64
+        form = ease((t - tS) / 1.4)
+        rise = eio((t - tS - 1.6) / max(tl[3][1] - tS - 1.6 + (end - tE), 1))
+        wx, wy = cx + 18 * math.sin(t * 1.3) * rise, cyw - 1100 * rise
+        X, Y = T(wx, wy)
+        Y = max(Y, 700)  # the camera keeps the rising soul in frame
+        if t > tE:
+            Y = min(Y, 720)
+        if rise > 0:
+            for k in range(3):
+                f = clamp((t - tS - 1.6 - k * 0.35) / 1.6)
+                if 0 < f < 1:
+                    rx, ry = T(cx, cyw)
+                    rr = 20 + 160 * f
+                    d.ellipse((rx - rr * z, ry - rr * 0.35 * z, rx + rr * z, ry + rr * 0.35 * z), outline=rgba(LIGHT, (1 - f) * 0.7), width=2)
+        rr_ = (6 + 10 * form) * (z if rise < 0.2 else 1.2)
+        soft_glow(frame, X, Y + rr_ * 0.4, rr_ * 4, (255, 246, 222), 0.8 * form)
+        d = ImageDraw.Draw(frame, "RGBA")
+        drop(d, X, Y, rr_, 0.95 * form)
+        for j in range(8):  # sparkle trail
+            f = (t * 0.7 + j / 8) % 1
+            if rise > 0.05:
+                d.ellipse((X - 2 + 12 * math.sin(j * 2 + t), Y + 30 + f * 160 - 2, X + 2 + 12 * math.sin(j * 2 + t), Y + 30 + f * 160 + 2),
+                          fill=rgba(LIGHT, (1 - f) * 0.7))
     return frame
 
 
