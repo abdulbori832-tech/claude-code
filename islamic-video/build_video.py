@@ -164,7 +164,81 @@ def render_scene(args):
     return idx, total
 
 
+def render_timed_scene(args):
+    """Сцена с абсолютными таймингами из timeline.py (режим с озвучкой)."""
+    idx, (scene_no, t0, t1, focus), captions, part_path = args
+    img = Image.open(ROOT / "scenes" / f"scene_{scene_no:02d}.png").convert("RGB")
+    SW, SH = img.size
+    segs = [(a - t0, b - t0, render_caption(kind, text, src))
+            for kind, text, src, a, b in captions if a < t1 and b > t0]
+    total = t1 - t0
+    n = round(t1 * FPS) - round(t0 * FPS)
+    fx, fy = focus
+    z0, z1 = 1.0, 1.12
+    ff = subprocess.Popen(
+        ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{VW}x{VH}",
+         "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-preset", "medium", "-crf", "20",
+         "-pix_fmt", "yuv420p", str(part_path)], stdin=subprocess.PIPE)
+    fade_s = 0.35
+    for f in range(n):
+        tt = f / FPS
+        p = tt / total
+        e = p * p * (3 - 2 * p)
+        z = z0 + (z1 - z0) * e
+        ch = SH / z
+        cw = ch * VW / VH
+        cx = SW / 2 + (fx - 0.5) * (SW - cw) * e
+        cy = SH / 2 + (fy - 0.5) * (SH - ch) * e
+        frame = np.asarray(img.resize((VW, VH), Image.BILINEAR,
+                                      box=(cx - cw / 2, cy - ch / 2, cx + cw / 2, cy + ch / 2))
+                           ).astype(np.float32) / 255.0
+        for a, b, cap in segs:
+            if a <= tt <= b:
+                al = max(0.0, min(1.0, (tt - a) / 0.3, (b - tt) / 0.3))
+                ca = cap[:, :, 3:4] * al
+                frame = frame * (1 - ca) + cap[:, :, :3] * ca
+        # между сценами — неглубокое затемнение (голос не прерывается), в конце — до чёрного
+        dip = 1.0
+        if idx > 0:
+            dip = min(dip, tt / fade_s)
+        if t1 < END_T:
+            dip = min(dip, (total - tt) / fade_s)
+        dip = 0.15 + 0.85 * max(0.0, dip)
+        if t1 >= END_T:
+            dip = min(dip, max(0.0, (total - tt) / 1.2))
+        frame *= dip
+        ff.stdin.write((frame * 255).clip(0, 255).astype(np.uint8).tobytes())
+    ff.stdin.close()
+    ff.wait()
+    return idx, total
+
+
+END_T = 0.0
+
+
+def main_voice():
+    global END_T
+    from timeline import CAPTIONS, END, SCENES
+    END_T = END
+    voice = ROOT / "voice.mp3"
+    jobs = [(i, sc, CAPTIONS, OUT / f"part_{i:02d}.mp4") for i, sc in enumerate(SCENES)]
+    with ProcessPoolExecutor(max_workers=4) as ex:
+        results = sorted(ex.map(render_timed_scene, jobs))
+    lst = OUT / "parts.txt"
+    lst.write_text("".join(f"file 'part_{i:02d}.mp4'\n" for i, _ in results))
+    name = "Почему_Аллах_испытывает_тех_кого_любит_озвучка.mp4"
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(lst),
+                    "-i", str(voice), "-map", "0:v", "-map", "1:a", "-c:v", "copy",
+                    "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(OUT / name)], check=True)
+    for i, _ in results:
+        (OUT / f"part_{i:02d}.mp4").unlink()
+    lst.unlink()
+    print(f"Готово: out/{name}")
+
+
 def main():
+    if "--voice" in sys.argv:
+        return main_voice()
     OUT.mkdir(exist_ok=True)
     preview = "--preview" in sys.argv
     scenes = SCRIPT[:2] if preview else SCRIPT

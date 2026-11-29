@@ -29,7 +29,14 @@ python3 thumbnail.py                 # превью
 Положите свои изображения 16:9 (например, из Midjourney) в `scenes/` с именами `scene_01.png` … `scene_10.png`
 (лучше 2304×1296 или больше) и запустите `build_video.py`. Текст и анимация останутся прежними.
 
-## Как добавить озвучку или нашид позже
+## Ролик с озвучкой
+
+1. Положите озвучку в `voice.mp3`.
+2. Тайминги фраз и смены сцен задаются в `timeline.py` (секунды). Их получают распознаванием речи:
+   паузы через `ffmpeg silencedetect`, текст через whisper (модель sherpa-onnx `whisper-small` с GitHub).
+3. `python3 build_video.py --voice` → `out/…_озвучка.mp4`.
+
+## Как просто наложить звук на готовое видео
 
 ```bash
 ffmpeg -i out/ролик.mp4 -i voice.mp3 -c:v copy -c:a aac -shortest out/ролик_с_озвучкой.mp4
