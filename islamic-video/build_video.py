@@ -236,9 +236,13 @@ def main_voice():
     lst = OUT / "parts.txt"
     lst.write_text("".join(f"file 'part_{i:02d}.mp4'\n" for i, _ in results))
     name = getattr(tl, "NAME", "Почему_Аллах_испытывает_тех_кого_любит_озвучка") + ".mp4"
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(lst),
-                    "-i", str(voice), "-map", "0:v", "-map", "1:a", "-c:v", "copy",
-                    "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(OUT / name)], check=True)
+    if voice.exists():
+        cmd = ["-i", str(voice), "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k"]
+    else:
+        name = name.replace(".mp4", "_без_звука.mp4")
+        cmd = ["-c:v", "copy"]
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(lst), *cmd,
+                    "-movflags", "+faststart", str(OUT / name)], check=True)
     for i, _ in results:
         (OUT / f"part_{i:02d}.mp4").unlink()
     lst.unlink()
