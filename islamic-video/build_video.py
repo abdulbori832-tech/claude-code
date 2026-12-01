@@ -166,15 +166,15 @@ def render_scene(args):
 
 def render_timed_scene(args):
     """Сцена с абсолютными таймингами из timeline.py (режим с озвучкой)."""
-    idx, (scene_no, t0, t1, focus), captions, part_path = args
-    img = Image.open(ROOT / "scenes" / f"scene_{scene_no:02d}.png").convert("RGB")
+    idx, (scene_no, t0, t1, focus), captions, part_path, proj = args
+    img = Image.open(proj / "scenes" / f"scene_{scene_no:02d}.png").convert("RGB")
     SW, SH = img.size
     segs = [(a - t0, b - t0, render_caption(kind, text, src))
             for kind, text, src, a, b in captions if a < t1 and b > t0]
     total = t1 - t0
     n = round(t1 * FPS) - round(t0 * FPS)
     fx, fy = focus
-    z0, z1 = 1.0, 1.12
+    z0, z1 = (1.0, 1.12) if idx % 2 == 0 else (1.12, 1.0)
     ff = subprocess.Popen(
         ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{VW}x{VH}",
          "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-preset", "medium", "-crf", "20",
@@ -187,8 +187,9 @@ def render_timed_scene(args):
         z = z0 + (z1 - z0) * e
         ch = SH / z
         cw = ch * VW / VH
-        cx = SW / 2 + (fx - 0.5) * (SW - cw) * e
-        cy = SH / 2 + (fy - 0.5) * (SH - ch) * e
+        k = e if idx % 2 == 0 else 1 - e  # при отъезде камера уходит от точки интереса
+        cx = SW / 2 + (fx - 0.5) * (SW - cw) * k
+        cy = SH / 2 + (fy - 0.5) * (SH - ch) * k
         frame = np.asarray(img.resize((VW, VH), Image.BILINEAR,
                                       box=(cx - cw / 2, cy - ch / 2, cx + cw / 2, cy + ch / 2))
                            ).astype(np.float32) / 255.0
@@ -217,16 +218,24 @@ END_T = 0.0
 
 
 def main_voice():
+    """python3 build_video.py --voice [--project папка]  (по умолчанию — первый ролик в корне)."""
     global END_T
-    from timeline import CAPTIONS, END, SCENES
+    import importlib.util
+    proj = ROOT
+    if "--project" in sys.argv:
+        proj = (ROOT / sys.argv[sys.argv.index("--project") + 1]).resolve()
+    spec = importlib.util.spec_from_file_location("timeline", proj / "timeline.py")
+    tl = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tl)
+    CAPTIONS, END, SCENES = tl.CAPTIONS, tl.END, tl.SCENES
     END_T = END
-    voice = ROOT / "voice.mp3"
-    jobs = [(i, sc, CAPTIONS, OUT / f"part_{i:02d}.mp4") for i, sc in enumerate(SCENES)]
+    voice = proj / "voice.mp3"
+    jobs = [(i, sc, CAPTIONS, OUT / f"part_{i:02d}.mp4", proj) for i, sc in enumerate(SCENES)]
     with ProcessPoolExecutor(max_workers=4) as ex:
         results = sorted(ex.map(render_timed_scene, jobs))
     lst = OUT / "parts.txt"
     lst.write_text("".join(f"file 'part_{i:02d}.mp4'\n" for i, _ in results))
-    name = "Почему_Аллах_испытывает_тех_кого_любит_озвучка.mp4"
+    name = getattr(tl, "NAME", "Почему_Аллах_испытывает_тех_кого_любит_озвучка") + ".mp4"
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(lst),
                     "-i", str(voice), "-map", "0:v", "-map", "1:a", "-c:v", "copy",
                     "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(OUT / name)], check=True)
