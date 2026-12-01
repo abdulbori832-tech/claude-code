@@ -46,7 +46,7 @@ def building(c, x, w, h, base=900, lit=(), color=(0.08, 0.13, 0.16), win_cols=3)
             k += 1
 
 
-def bed(c, x, y, w=520, blanket_off=False):
+def bed(c, x, y, w=520, blanket_off=False, no_blanket=False):
     """Кровать: (x, y) — левый край матраса, y — верх матраса."""
     c.set_source_rgb(0.32, 0.21, 0.13)
     c.rectangle(x - 20, y - 120, 26, 220)
@@ -60,6 +60,8 @@ def bed(c, x, y, w=520, blanket_off=False):
         c.fill()
     fill_shape(c, [(x, y), (x + w, y), (x + w, y + 40), (x, y + 40)], (0.85, 0.84, 0.8), outline=INK, lw=3, smooth=False)
     fill_shape(c, circle_pts(x + 70, y - 18, 62, 16, 0.03, ry=26), (0.95, 0.94, 0.9), outline=INK, lw=3)
+    if no_blanket:
+        return
     if blanket_off:
         bl = [(x + w - 210, y - 4), (x + w - 40, y - 26), (x + w + 10, y + 30), (x + w - 200, y + 38)]
     else:
@@ -216,6 +218,101 @@ def moon_phase(c, x, y, r, phase):
     glow(c, x, y, r * 2, GOLD, 0.15)
 
 
+def window_light(c, wx, wy, w, h, floor_y, land_x, land_w, alpha=0.55, color=GOLD):
+    """Свет из окна: начинается строго в проёме (от подоконника) и падает на пол / на персонажа."""
+    sill = wy + h / 2
+    x0, x1 = wx - w / 2 + 8, wx + w / 2 - 8
+    for i in range(6):
+        f = 1 - i * 0.12   # мягкие края только внизу; верх всегда в пределах окна
+        g = cairo.LinearGradient(0, sill, 0, floor_y)
+        g.add_color_stop_rgba(0, *color, alpha / 4)
+        g.add_color_stop_rgba(1, *color, alpha / 12)
+        c.set_source(g)
+        c.move_to(x0 + (x1 - x0) * (1 - f) / 2, sill)
+        c.line_to(x1 - (x1 - x0) * (1 - f) / 2, sill)
+        c.line_to(land_x + land_w * f / 2, floor_y)
+        c.line_to(land_x - land_w * f / 2, floor_y)
+        c.close_path()
+        c.fill()
+    # пятно света на полу
+    c.save()
+    c.translate(land_x, floor_y)
+    c.scale(1, 0.16)
+    glow(c, 0, 0, land_w * 0.62, color, alpha * 0.9)
+    c.restore()
+    # пылинки в луче
+    for _ in range(60):
+        t = random.random()
+        cx = (x0 + x1) / 2 + ((land_x) - (x0 + x1) / 2) * t + random.uniform(-0.45, 0.45) * ((x1 - x0) + (land_w - (x1 - x0)) * t)
+        cy = sill + (floor_y - sill) * t
+        c.set_source_rgba(1, 0.95, 0.8, random.uniform(0.2, 0.7))
+        c.arc(cx, cy, random.uniform(0.8, 2.0), 0, 2 * math.pi)
+        c.fill()
+    # стекло тоже чуть светится
+    glow(c, wx, wy + h * 0.2, w * 0.7, color, alpha * 0.25)
+
+
+def blanket_cover(c, x0, x1, y_top, y_bed):
+    """Одеяло поверх лежащего человека: от плеч до ног."""
+    pts = [(x0, y_bed + 4), (x0 - 6, y_top + 34), (x0 + 30, y_top + 6), (x0 + (x1 - x0) * 0.35, y_top - 10),
+           (x0 + (x1 - x0) * 0.7, y_top + 4), (x1 - 20, y_top + 22), (x1 + 14, y_bed - 8), (x1 + 10, y_bed + 40),
+           (x0 - 4, y_bed + 40)]
+    fill_shape(c, pts, (0.30, 0.42, 0.55), outline=INK, lw=3.5)
+    hatch(c, pts, spacing=10, color=(0, 0, 0), alpha=0.2)
+    # отворот одеяла у плеч
+    pencil(c, [(x0 + 4, y_top + 30), (x0 + 40, y_top + 22), (x0 + 60, y_bed + 10)], lw=3, color=CREAM, alpha=0.6, passes=1)
+
+
+def sink(c, x, top, floor_y=900):
+    """Раковина на ножке, кран и зеркало над ней."""
+    # зеркало
+    fill_shape(c, [(x - 110, top - 380), (x + 110, top - 380), (x + 110, top - 130), (x - 110, top - 130)],
+               (0.55, 0.68, 0.74), outline=(0.35, 0.24, 0.14), lw=10, smooth=False)
+    for k in range(3):
+        pencil(c, [(x - 70 + k * 40, top - 330), (x - 20 + k * 40, top - 260)], lw=3, color=(1, 1, 1), alpha=0.5, passes=1)
+    # ножка
+    fill_shape(c, [(x - 34, top + 50), (x + 34, top + 50), (x + 46, floor_y), (x - 46, floor_y)],
+               (0.88, 0.89, 0.9), outline=INK, lw=4, smooth=False)
+    hatch(c, [(x - 34, top + 50), (x + 34, top + 50), (x + 46, floor_y), (x - 46, floor_y)], spacing=9, alpha=0.18, smooth=False)
+    # чаша
+    c.move_to(x - 150, top)
+    c.line_to(x + 150, top)
+    c.curve_to(x + 145, top + 70, x + 60, top + 80, x, top + 80)
+    c.curve_to(x - 60, top + 80, x - 145, top + 70, x - 150, top)
+    c.close_path()
+    c.set_source_rgb(0.93, 0.94, 0.95)
+    c.fill_preserve()
+    c.set_source_rgb(*INK)
+    c.set_line_width(4)
+    c.stroke()
+    c.save(); c.translate(x, top); c.scale(1, 0.12)
+    c.arc(0, 0, 140, 0, 2 * math.pi); c.restore()
+    c.set_source_rgb(0.75, 0.8, 0.84); c.fill_preserve()
+    c.set_source_rgb(*INK); c.set_line_width(2.5); c.stroke()
+    # кран: стойка и излив над руками
+    c.set_source_rgb(0.72, 0.74, 0.78)
+    c.rectangle(x + 70, top - 90, 22, 90); c.fill()
+    c.set_line_width(18)
+    c.move_to(x + 81, top - 82); c.curve_to(x + 81, top - 120, x - 40, top - 125, x - 60, top - 95); c.stroke()
+    c.set_source_rgb(*INK); c.set_line_width(3)
+    c.rectangle(x + 70, top - 90, 22, 90); c.stroke()
+    c.arc(x + 81, top - 100, 10, 0, 2 * math.pi); c.set_source_rgb(0.85, 0.3, 0.25); c.fill()
+
+
+def water_stream(c, x, y0, y1):
+    for k in range(3):
+        c.set_source_rgba(0.6, 0.85, 1.0, 0.55 - k * 0.12)
+        c.set_line_width(9 - k * 2.5)
+        c.move_to(x + k * 2, y0)
+        c.curve_to(x + 2, (y0 + y1) / 2, x - 2, (y0 + y1) / 2, x + k, y1)
+        c.stroke()
+    for _ in range(14):
+        dx, dy = random.uniform(-40, 40), random.uniform(-10, 30)
+        c.set_source_rgba(0.6, 0.85, 1.0, 0.8)
+        c.arc(x + dx, y1 + dy, random.uniform(2, 4), 0, 2 * math.pi)
+        c.fill()
+
+
 # ------------------------------------------------------------------ сцены
 def s01_city():
     surf, c = new_canvas(101)
@@ -235,7 +332,7 @@ def s02_wake():
     surf, c = new_canvas(102)
     room(c)
     window(c, 1500, 330, 260, 360)
-    beam(c, 1500, 200, 1100, 360, 900, alpha=0.25, top_y=360, color=(0.8, 0.88, 1.0))
+    window_light(c, 1500, 330, 260, 360, 900, 1180, 420, alpha=0.35, color=(0.8, 0.88, 1.0))
     bed(c, 420, 700, 560)
     figure(c, 520, 712, 1.25, "sit_up", "tired")
     nightstand(c, 1130, 760)
@@ -294,7 +391,7 @@ def s06_closest():
     surf, c = new_canvas(106)
     room(c)
     window(c, 960, 330, 300, 400)
-    beam(c, 960, 260, 960, 560, 900, alpha=0.6, top_y=330)
+    window_light(c, 960, 330, 300, 400, 975, 960, 520, alpha=0.75)
     rug(c, 960, 960, 420, 80)
     glow(c, 960, 760, 300, GOLD, 0.5)
     figure(c, 960, 945, 1.45, "kneel_dua", "calm")
@@ -450,13 +547,14 @@ def s16_sleep_early():
     surf, c = new_canvas(116)
     room(c)
     window(c, 1480, 330, 260, 360)
-    bed(c, 420, 700, 600)
-    figure(c, 680, 700, 1.15, "lie", "calm")
+    bed(c, 420, 700, 600, no_blanket=True)
+    figure(c, 726, 702, 1.15, "lie", "calm")
+    blanket_cover(c, 530, 1000, 625, 700)
     nightstand(c, 1180, 760)
     clock(c, 1180, 712, 40, "22:00")
     # «z-z-z»
     c.select_font_face("DejaVu Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
-    for i, (x, y, sz) in enumerate([(470, 560, 34), (510, 510, 44), (560, 450, 56)]):
+    for i, (x, y, sz) in enumerate([(500, 580, 34), (540, 530, 44), (590, 470, 56)]):
         c.set_font_size(sz)
         c.move_to(x, y)
         c.set_source_rgba(*CHALK, 0.8)
@@ -467,15 +565,11 @@ def s16_sleep_early():
 def s17_wudu():
     surf, c = new_canvas(117)
     room(c)
-    glow(c, 1000, 640, 360, (0.6, 0.85, 1.0), 0.25)
+    glow(c, 1060, 560, 420, (0.6, 0.85, 1.0), 0.22)
+    sink(c, 1060, 770)
+    water_stream(c, 1000, 680, 735)
     figure(c, 880, 905, 1.4, "wash", "calm")
-    jug(c, 1150, 700, 1.0)
-    water_drops(c, 1260, 560, 1010, 740, 12)
-    # таз
-    c.move_to(940, 770); c.line_to(1100, 770); c.curve_to(1090, 830, 950, 830, 940, 770)
-    c.set_source_rgb(0.7, 0.72, 0.75); c.fill_preserve()
-    c.set_source_rgb(*INK); c.set_line_width(4); c.stroke()
-    pencil(c, [(1020, 830), (1020, 905)], lw=8, color=(0.35, 0.22, 0.12))
+    water_stream(c, 1000, 745, 790)
     return surf
 
 
@@ -483,7 +577,7 @@ def s18_two_rakats():
     surf, c = new_canvas(118)
     room(c)
     window(c, 1450, 330, 260, 360)
-    beam(c, 1450, 200, 1000, 380, 900, alpha=0.3, top_y=360, color=(0.85, 0.9, 1.0))
+    window_light(c, 1450, 330, 260, 360, 975, 910, 420, alpha=0.4, color=(0.85, 0.9, 1.0))
     rug(c, 900, 960, 300, 90)
     glow(c, 900, 760, 300, GOLD, 0.35)
     figure(c, 900, 945, 1.45, "pray_stand", "calm")
@@ -494,8 +588,8 @@ def s18_two_rakats():
 def s19_window_sky():
     surf, c = new_canvas(119)
     room(c)
-    window(c, 1100, 400, 520, 640)
-    beam(c, 1100, 300, 1100, 480, 720, alpha=0.5, top_y=80)
+    window(c, 1100, 380, 520, 600)
+    window_light(c, 1100, 380, 520, 600, 960, 800, 600, alpha=0.6)
     figure(c, 760, 905, 1.45, "look_up", "up", flip=False)
     return surf
 

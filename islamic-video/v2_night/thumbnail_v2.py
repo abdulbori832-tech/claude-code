@@ -9,12 +9,12 @@ sys.path.insert(0, str(ROOT))
 from PIL import Image, ImageDraw, ImageFilter, ImageFont  # noqa: E402
 
 from draw import GOLD, beam, figure, glow, new_canvas, rug, to_numpy, window  # noqa: E402
-from scenes_night import clock, nightstand, room  # noqa: E402
+from scenes_night import clock, nightstand, room, window_light  # noqa: E402
 
 surf, c = new_canvas(301)
 room(c)
 window(c, 1420, 360, 360, 460)
-beam(c, 1420, 300, 1300, 560, 900, alpha=0.6, top_y=470)
+window_light(c, 1420, 360, 360, 460, 975, 1330, 520, alpha=0.8)
 glow(c, 1330, 760, 330, GOLD, 0.55)
 rug(c, 1330, 960, 380, 80)
 figure(c, 1330, 945, 1.55, "kneel_dua", "up", tear=True)
