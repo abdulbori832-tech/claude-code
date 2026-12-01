@@ -218,38 +218,104 @@ def moon_phase(c, x, y, r, phase):
     glow(c, x, y, r * 2, GOLD, 0.15)
 
 
-def window_light(c, wx, wy, w, h, floor_y, land_x, land_w, alpha=0.55, color=GOLD):
-    """Свет из окна: начинается строго в проёме (от подоконника) и падает на пол / на персонажа."""
-    sill = wy + h / 2
-    x0, x1 = wx - w / 2 + 8, wx + w / 2 - 8
-    for i in range(6):
-        f = 1 - i * 0.12   # мягкие края только внизу; верх всегда в пределах окна
-        g = cairo.LinearGradient(0, sill, 0, floor_y)
-        g.add_color_stop_rgba(0, *color, alpha / 4)
-        g.add_color_stop_rgba(1, *color, alpha / 12)
-        c.set_source(g)
-        c.move_to(x0 + (x1 - x0) * (1 - f) / 2, sill)
-        c.line_to(x1 - (x1 - x0) * (1 - f) / 2, sill)
-        c.line_to(land_x + land_w * f / 2, floor_y)
-        c.line_to(land_x - land_w * f / 2, floor_y)
-        c.close_path()
-        c.fill()
-    # пятно света на полу
+def _hull(pts):
+    pts = sorted(set(pts))
+    def cross(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    lo, up = [], []
+    for p in pts:
+        while len(lo) >= 2 and cross(lo[-2], lo[-1], p) <= 0:
+            lo.pop()
+        lo.append(p)
+    for p in reversed(pts):
+        while len(up) >= 2 and cross(up[-2], up[-1], p) <= 0:
+            up.pop()
+        up.append(p)
+    return lo[:-1] + up[:-1]
+
+
+def window_outline(wx, wy, w, h, n=24):
+    """Контур арочного окна (как в draw.window), по часовой стрелке."""
+    cy = wy - h / 2 + w / 2
+    pts = [(wx - w / 2, wy + h / 2), (wx - w / 2, cy)]
+    for i in range(1, n):
+        a = math.pi + math.pi * i / n
+        pts.append((wx + w / 2 * math.cos(a), cy + w / 2 * math.sin(a)))
+    pts += [(wx + w / 2, cy), (wx + w / 2, wy + h / 2)]
+    return pts
+
+
+def window_light(c, wx, wy, w, h, land_x=None, alpha=0.6, color=GOLD, floor=900, depth=0.15):
+    """Лунный свет через окно, как в жизни.
+
+    Лучи параллельные и идут сверху вниз под углом, к зрителю. Каждая точка окна
+    на высоте H над полом даёт пятно на полу: x + lat*H, floor + depth*H.
+    Луч — выпуклая оболочка окна и его проекции; на пятне видна тень переплёта.
+    land_x — куда по горизонтали падает середина пятна (задаёт боковой наклон лучей).
+    """
+    hmid = floor - wy
+    lat = 0.0 if land_x is None else (land_x - wx) / hmid
+
+    def proj(p):
+        H = floor - p[1]
+        return (p[0] + lat * H, floor + depth * H)
+
+    inner = window_outline(wx, wy, w - 14, h - 14)
+    patch = [proj(p) for p in inner]
+    # 1) сам луч в воздухе (пыль) — слабый, ярче у окна
+    hull = _hull(inner + patch)
+    ys = [p[1] for p in hull]
+    g = cairo.LinearGradient(0, min(ys), 0, max(ys))
+    g.add_color_stop_rgba(0, *color, alpha * 0.22)
+    g.add_color_stop_rgba(1, *color, alpha * 0.10)
+    c.move_to(*hull[0])
+    for p in hull[1:]:
+        c.line_to(*p)
+    c.close_path()
+    c.set_source(g)
+    c.fill()
+    # пылинки внутри луча
     c.save()
-    c.translate(land_x, floor_y)
-    c.scale(1, 0.16)
-    glow(c, 0, 0, land_w * 0.62, color, alpha * 0.9)
-    c.restore()
-    # пылинки в луче
-    for _ in range(60):
-        t = random.random()
-        cx = (x0 + x1) / 2 + ((land_x) - (x0 + x1) / 2) * t + random.uniform(-0.45, 0.45) * ((x1 - x0) + (land_w - (x1 - x0)) * t)
-        cy = sill + (floor_y - sill) * t
-        c.set_source_rgba(1, 0.95, 0.8, random.uniform(0.2, 0.7))
-        c.arc(cx, cy, random.uniform(0.8, 2.0), 0, 2 * math.pi)
+    c.move_to(*hull[0])
+    for p in hull[1:]:
+        c.line_to(*p)
+    c.close_path()
+    c.clip()
+    xs = [p[0] for p in hull]
+    for _ in range(90):
+        c.set_source_rgba(1, 0.96, 0.85, random.uniform(0.15, 0.6))
+        c.arc(random.uniform(min(xs), max(xs)), random.uniform(min(ys), max(ys)), random.uniform(0.8, 2.0), 0, 2 * math.pi)
         c.fill()
-    # стекло тоже чуть светится
-    glow(c, wx, wy + h * 0.2, w * 0.7, color, alpha * 0.25)
+    c.restore()
+    # 2) светлое пятно на полу в форме окна
+    c.move_to(*patch[0])
+    for p in patch[1:]:
+        c.line_to(*p)
+    c.close_path()
+    c.set_source_rgba(*color, alpha * 0.55)
+    c.fill()
+    pc = (sum(p[0] for p in patch) / len(patch), sum(p[1] for p in patch) / len(patch))
+    c.save()
+    c.translate(*pc)
+    c.scale(1, 0.3)
+    glow(c, 0, 0, (max(p[0] for p in patch) - min(p[0] for p in patch)) * 0.75, color, alpha * 0.45)
+    c.restore()
+    # тень от переплёта (крест) на пятне
+    c.set_source_rgba(0.05, 0.05, 0.06, 0.55)
+    c.set_line_width(7)
+    a, b = proj((wx, wy - h / 2 + 12)), proj((wx, wy + h / 2))
+    c.move_to(*a); c.line_to(*b); c.stroke()
+    a, b = proj((wx - w / 2 + 7, wy + 30)), proj((wx + w / 2 - 7, wy + 30))
+    c.move_to(*a); c.line_to(*b); c.stroke()
+    # 3) стекло светится изнутри
+    c.save()
+    c.move_to(*inner[0])
+    for p in inner[1:]:
+        c.line_to(*p)
+    c.close_path()
+    c.clip()
+    glow(c, wx, wy, max(w, h) * 0.7, color, alpha * 0.25)
+    c.restore()
 
 
 def blanket_cover(c, x0, x1, y_top, y_bed):
@@ -332,7 +398,7 @@ def s02_wake():
     surf, c = new_canvas(102)
     room(c)
     window(c, 1500, 330, 260, 360)
-    window_light(c, 1500, 330, 260, 360, 900, 1180, 420, alpha=0.35, color=(0.8, 0.88, 1.0))
+    window_light(c, 1500, 330, 260, 360, land_x=1300, alpha=0.6, color=(0.8, 0.88, 1.0))
     bed(c, 420, 700, 560)
     figure(c, 520, 712, 1.25, "sit_up", "tired")
     nightstand(c, 1130, 760)
@@ -391,9 +457,9 @@ def s06_closest():
     surf, c = new_canvas(106)
     room(c)
     window(c, 960, 330, 300, 400)
-    window_light(c, 960, 330, 300, 400, 975, 960, 520, alpha=0.75)
     rug(c, 960, 960, 420, 80)
-    glow(c, 960, 760, 300, GOLD, 0.5)
+    window_light(c, 960, 330, 300, 400, land_x=960, alpha=0.85, depth=0.09)
+    glow(c, 960, 800, 240, GOLD, 0.3)
     figure(c, 960, 945, 1.45, "kneel_dua", "calm")
     return surf
 
@@ -577,8 +643,8 @@ def s18_two_rakats():
     surf, c = new_canvas(118)
     room(c)
     window(c, 1450, 330, 260, 360)
-    window_light(c, 1450, 330, 260, 360, 975, 910, 420, alpha=0.4, color=(0.85, 0.9, 1.0))
     rug(c, 900, 960, 300, 90)
+    window_light(c, 1450, 330, 260, 360, land_x=930, alpha=0.7, color=(0.85, 0.9, 1.0), depth=0.1)
     glow(c, 900, 760, 300, GOLD, 0.35)
     figure(c, 900, 945, 1.45, "pray_stand", "calm")
     quran_stand(c, 560, 930, 1.1)
@@ -589,7 +655,7 @@ def s19_window_sky():
     surf, c = new_canvas(119)
     room(c)
     window(c, 1100, 380, 520, 600)
-    window_light(c, 1100, 380, 520, 600, 960, 800, 600, alpha=0.6)
+    window_light(c, 1100, 380, 520, 600, land_x=860, alpha=0.7)
     figure(c, 760, 905, 1.45, "look_up", "up", flip=False)
     return surf
 
