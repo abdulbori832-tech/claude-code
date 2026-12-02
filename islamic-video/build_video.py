@@ -149,10 +149,7 @@ def render_scene(args):
         cx = SW / 2 + (fx - 0.5) * (SW - cw) * e
         cy = SH / 2 + (fy - 0.5) * (SH - ch) * e
         box = (cx - cw / 2, cy - ch / 2, cx + cw / 2, cy + ch / 2)
-        src_img = img
-        if actor:
-            src_img = Image.fromarray(compose_actor(bg, actor, scene_no, p))
-        frame = np.asarray(src_img.resize((VW, VH), Image.BILINEAR, box=box)).astype(np.float32) / 255.0
+        frame = np.asarray(img.resize((VW, VH), Image.BILINEAR, box=box)).astype(np.float32) / 255.0
         for a, b, cap in segs:
             if a <= tt <= b:
                 al = min(1.0, (tt - a) / FADE_TEXT, (b - tt) / FADE_TEXT)
@@ -195,8 +192,11 @@ def render_timed_scene(args):
         k = e if idx % 2 == 0 else 1 - e  # при отъезде камера уходит от точки интереса
         cx = SW / 2 + (fx - 0.5) * (SW - cw) * k
         cy = SH / 2 + (fy - 0.5) * (SH - ch) * k
-        frame = np.asarray(img.resize((VW, VH), Image.BILINEAR,
-                                      box=(cx - cw / 2, cy - ch / 2, cx + cw / 2, cy + ch / 2))
+        src_img = img
+        if actor:  # анимированный персонаж рисуется в каждом кадре поверх фона
+            src_img = Image.fromarray(compose_actor(bg, actor, scene_no, p))
+        frame = np.asarray(src_img.resize((VW, VH), Image.BILINEAR,
+                                          box=(cx - cw / 2, cy - ch / 2, cx + cw / 2, cy + ch / 2))
                            ).astype(np.float32) / 255.0
         for a, b, cap in segs:
             if a <= tt <= b:
