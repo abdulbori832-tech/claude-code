@@ -149,7 +149,10 @@ def render_scene(args):
         cx = SW / 2 + (fx - 0.5) * (SW - cw) * e
         cy = SH / 2 + (fy - 0.5) * (SH - ch) * e
         box = (cx - cw / 2, cy - ch / 2, cx + cw / 2, cy + ch / 2)
-        frame = np.asarray(img.resize((VW, VH), Image.BILINEAR, box=box)).astype(np.float32) / 255.0
+        src_img = img
+        if actor:
+            src_img = Image.fromarray(compose_actor(bg, actor, scene_no, p))
+        frame = np.asarray(src_img.resize((VW, VH), Image.BILINEAR, box=box)).astype(np.float32) / 255.0
         for a, b, cap in segs:
             if a <= tt <= b:
                 al = min(1.0, (tt - a) / FADE_TEXT, (b - tt) / FADE_TEXT)
@@ -169,6 +172,8 @@ def render_timed_scene(args):
     idx, (scene_no, t0, t1, focus), captions, part_path, proj = args
     img = Image.open(proj / "scenes" / f"scene_{scene_no:02d}.png").convert("RGB")
     SW, SH = img.size
+    actor = load_actor(proj, scene_no)
+    bg = np.asarray(img).astype(np.float32) / 255.0 if actor else None
     segs = [(a - t0, b - t0, render_caption(kind, text, src))
             for kind, text, src, a, b in captions if a < t1 and b > t0]
     total = t1 - t0
@@ -215,6 +220,41 @@ def render_timed_scene(args):
 
 
 END_T = 0.0
+
+
+def load_actor(proj, scene_no):
+    """Анимированный персонаж сцены: proj/animated.py → ANIMATED = {номер: функция(ctx, t)}."""
+    path = proj / "animated.py"
+    if not path.exists():
+        return None
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(f"animated_{proj.name}", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.ANIMATED.get(scene_no)
+
+
+def compose_actor(bg, actor, scene_no, t):
+    """Рисует персонажа в момент t (0..1) на прозрачном слое и кладёт поверх фона."""
+    import random
+
+    import cairo
+
+    import draw
+    H, W = bg.shape[:2]
+    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, W, H)
+    ctx = cairo.Context(surf)
+    ctx.scale(W / 1920, W / 1920)
+    ctx.set_line_cap(cairo.LINE_CAP_ROUND)
+    ctx.set_line_join(cairo.LINE_JOIN_ROUND)
+    random.seed(scene_no * 1000)  # одинаковое «дрожание» карандаша в каждом кадре
+    actor(ctx, t)
+    surf.flush()
+    buf = np.ndarray((H, W, 4), np.uint8, surf.get_data()).astype(np.float32) / 255.0
+    a = buf[:, :, 3:4]
+    rgb = buf[:, :, [2, 1, 0]]  # cairo хранит премультиплицированный BGRA
+    out = bg * (1 - a) + rgb
+    return (out * 255).clip(0, 255).astype(np.uint8)
 
 
 def main_voice():

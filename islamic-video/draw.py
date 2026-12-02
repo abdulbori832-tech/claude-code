@@ -268,13 +268,17 @@ POSES = {
                 re=(44, -166), rh=(58, -208), lk=(-30, -54), lf=(-64, -14), rk=(32, -56), rf=(30, 0)),
     "wash": dict(head=(10, -228), neck=(4, -192), hip=(0, -100), le=(34, -146), lh=(74, -124),
                  re=(42, -142), rh=(82, -118), lk=(-16, -50), lf=(-24, 0), rk=(16, -50), rf=(24, 0)),
+    "old": dict(head=(26, -206), neck=(16, -172), hip=(0, -94), le=(30, -134), lh=(46, -96),
+                re=(22, -136), rh=(30, -100), lk=(-12, -48), lf=(-22, 0), rk=(14, -46), rf=(20, 0)),
+    "kneel_rest": dict(head=(4, -198), neck=(0, -162), hip=(-14, -72), le=(10, -118), lh=(30, -74),
+                       re=(22, -114), rh=(42, -70), lk=(40, -10), lf=(-42, -4), rk=(46, -8), rf=(-36, -2)),
     "proud": dict(head=(0, -236), neck=(0, -198), hip=(0, -100), le=(-36, -146), lh=(-14, -112),
                   re=(36, -146), rh=(14, -112), lk=(-22, -50), lf=(-34, 0), rk=(22, -50), rf=(34, 0)),
 }
 
 
 def figure(ctx, x, y, s=1.0, pose="stand", face="calm", flip=False, aura=False, tear=False, ink=None):
-    P = POSES[pose]
+    P = pose if isinstance(pose, dict) else POSES[pose]
     def pt(k):
         px, py = P[k]
         return (x + (-px if flip else px) * s, y + py * s)
@@ -483,3 +487,78 @@ def to_numpy(surf):
     v = ((xx - W / 2) / (W / 2)) ** 2 + ((yy - H / 2) / (H / 2)) ** 2
     rgb *= (1 - 0.32 * np.clip(v, 0, 1.6) / 1.6)[:, :, None]
     return np.clip(rgb, 0, 255).astype(np.uint8)
+
+
+# ------------------------------------------------------------------ анимация
+def lerp_pose(a, b, t):
+    """Плавный переход между позами (имена или словари), t от 0 до 1."""
+    A = a if isinstance(a, dict) else POSES[a]
+    B = b if isinstance(b, dict) else POSES[b]
+    return {k: (A[k][0] + (B[k][0] - A[k][0]) * t, A[k][1] + (B[k][1] - A[k][1]) * t) for k in A}
+
+
+def ease(t):
+    t = max(0.0, min(1.0, t))
+    return t * t * (3 - 2 * t)
+
+
+def walk_pose(phase, stride=34, lean=4, carry=None):
+    """Цикл шага. phase — радианы. carry: 'bags' — руки опущены с сумками, 'cane' — с тростью."""
+    sn, cs = math.sin(phase), math.cos(phase)
+    bob = 3 * abs(cs)
+    lf = (stride * sn, -10 * max(0.0, -cs))
+    rf = (-stride * sn, -10 * max(0.0, cs))
+    P = dict(
+        head=(lean + 4, -232 + bob), neck=(lean, -196 + bob), hip=(0, -100 + bob),
+        lf=lf, rf=rf,
+        lk=(lf[0] * 0.5 + 8, -50 + bob - 4 * max(0.0, -cs)), rk=(rf[0] * 0.5 + 8, -50 + bob - 4 * max(0.0, cs)),
+        le=(-14 * sn, -150 + bob), lh=(-30 * sn, -108 + bob),
+        re=(14 * sn, -150 + bob), rh=(30 * sn, -108 + bob),
+    )
+    if carry == "bags":
+        P.update(le=(-16, -150 + bob), lh=(-20, -100 + bob), re=(18, -150 + bob), rh=(22, -100 + bob))
+    return P
+
+
+def run_pose(phase):
+    """Цикл бега на месте (беговая дорожка), наклон вперёд, руки согнуты."""
+    sn, cs = math.sin(phase), math.cos(phase)
+    bob = 6 * abs(sn)
+    lf = (40 * sn, -18 * max(0.0, cs))
+    rf = (-40 * sn, -18 * max(0.0, -cs))
+    return dict(
+        head=(26, -228 + bob), neck=(18, -192 + bob), hip=(0, -100 + bob),
+        lf=lf, rf=rf,
+        lk=(lf[0] * 0.4 + 18, -54 + bob - 10 * max(0.0, cs)), rk=(rf[0] * 0.4 + 18, -54 + bob - 10 * max(0.0, -cs)),
+        le=(-24 * sn + 6, -150 + bob), lh=(-30 * sn + 30, -136 + bob),
+        re=(24 * sn + 6, -150 + bob), rh=(30 * sn + 30, -136 + bob),
+    )
+
+
+def chest_hole(ctx, x, y, r, fill=0.0, seed=7):
+    """Тёмная пустота в груди; fill 0..1 — насколько её заполнил свет."""
+    rnd = random.Random(seed)
+    pts = [(x + r * (1 + rnd.uniform(-0.18, 0.12)) * math.cos(2 * math.pi * i / 18),
+            y + r * (1 + rnd.uniform(-0.18, 0.12)) * math.sin(2 * math.pi * i / 18)) for i in range(18)]
+    _smooth(ctx, pts, closed=True)
+    ctx.set_source_rgb(0.02, 0.02, 0.03)
+    ctx.fill()
+    ctx.save()
+    _smooth(ctx, pts, closed=True)
+    ctx.clip()
+    for i in range(5):  # завихрения пустоты
+        ctx.set_source_rgba(0.25, 0.3, 0.35, 0.35)
+        ctx.set_line_width(1.5)
+        ctx.arc(x + rnd.uniform(-3, 3), y + rnd.uniform(-3, 3), r * (0.25 + i * 0.15), rnd.uniform(0, 6), rnd.uniform(0, 6) + 2.5)
+        ctx.stroke()
+    if fill > 0:
+        glow(ctx, x, y, r * 2.2 * fill + 1, GOLD, 0.95)
+        ctx.arc(x, y, r * 1.1 * fill, 0, 2 * math.pi)
+        ctx.set_source_rgba(1, 0.92, 0.7, min(1.0, fill * 1.2))
+        ctx.fill()
+    ctx.restore()
+    if fill > 0.6:
+        glow(ctx, x, y, r * 3.5, GOLD, 0.5 * (fill - 0.6) / 0.4)
+    # светлый «рваный» край — чтобы читалось как дыра, а не как одежда
+    pencil(ctx, pts, lw=5, color=CREAM, closed=True, passes=1)
+    pencil(ctx, pts, lw=2, color=INK, closed=True, passes=1)
