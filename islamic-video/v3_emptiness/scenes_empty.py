@@ -44,6 +44,18 @@ def shelf(c, x, y, w=420):
             break
 
 
+def chair(c, x, y, s=1.0, col=(0.40, 0.27, 0.16)):
+    """Стул под человечка в позе sit_chair (лицом вправо). (x, y) — как у figure."""
+    seat = y - 92 * s
+    wood = dict(lw=9 * s, color=col, passes=1)
+    pencil(c, [(x - 46 * s, seat), (x - 50 * s, seat - 135 * s)], **wood)          # спинка
+    pencil(c, [(x - 50 * s, seat - 135 * s), (x - 30 * s, seat - 132 * s)], **wood)
+    fill_shape(c, [(x - 52 * s, seat), (x + 46 * s, seat), (x + 46 * s, seat + 12 * s), (x - 52 * s, seat + 12 * s)],
+               col, outline=INK, lw=3, smooth=False)                                   # сиденье
+    for lx in (x - 46 * s, x + 40 * s):                                               # ножки
+        pencil(c, [(lx, seat + 12 * s), (lx + (lx - x) * 0.06, y)], **wood)
+
+
 def table(c, x, y, w=260):
     fill_shape(c, [(x - w / 2, y), (x + w / 2, y), (x + w / 2, y + 18), (x - w / 2, y + 18)], (0.42, 0.28, 0.16),
                outline=INK, lw=3, smooth=False)
@@ -227,6 +239,7 @@ def s05_feed():
     c.set_source_rgba(0, 0, 0, 0.5); c.paint()
     x, y, s = 900, 905, 1.45
     glow(c, 1010, 680, 320, (0.5, 0.75, 1.0), 0.45)
+    chair(c, x, y, s)
     figure(c, x, y, s, "sit_chair", "tired")
     phone(c, x + 66 * s, y - 132 * s, 44, 80, angle=-0.25)
     # бесконечная лента «окошек»
@@ -505,6 +518,7 @@ def s19_morning_dhikr():
     window_light(c, 1450, 330, 280, 360, land_x=1050, alpha=0.7, color=(1.0, 0.85, 0.6))
     table(c, 1050, 760, 300)
     cup(c, 1120, 756)
+    chair(c, 850, 905, 1.3)
     figure(c, 850, 905, 1.3, "sit_chair", "peace")
     tasbih(c, 850 + 66 * 1.3, 905 - 120 * 1.3, 32)
     return surf
@@ -541,6 +555,7 @@ def s22_gratitude_notebook():
     pencil(c, [(640, 450), (640, 700)], lw=5, color=INK, passes=1)
     table(c, 760, 740, 420)
     fill_shape(c, [(700, 712), (860, 712), (870, 740), (690, 740)], (0.97, 0.94, 0.85), outline=INK, lw=2.5, smooth=False)
+    chair(c, 560, 905, 1.3)
     figure(c, 560, 905, 1.3, "sit_chair", "peace")
     chest_hole(c, 560, 905 - 150 * 1.3, 26, fill=1.0)
     notebook(c, 1080, 200, 560, 420, title="Альхамдулиллях за…",
