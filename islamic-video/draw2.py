@@ -326,3 +326,215 @@ def bright_rug(c, x, y, w=460, h=96):
     cx = x + w / 2 - 30
     c.move_to(cx - 18, y - 22); c.line_to(cx - 18, y - h + 40); c.curve_to(cx - 18, y - h + 22, cx + 30, y - h + 22, cx + 30, y - h + 40)
     c.line_to(cx + 30, y - 22); c.set_source_rgb(0.15, 0.45, 0.35); c.set_line_width(5); c.stroke()
+
+
+# ------------------------------------------------------------------ предметы яркого стиля
+def outline_rect(c, x, y, w, h, col, lw=3):
+    c.rectangle(x, y, w, h)
+    c.set_source_rgb(*col); c.fill_preserve()
+    c.set_source_rgb(*INK); c.set_line_width(lw); c.stroke()
+
+
+def bed(c, x, y, w=680, sheet=(0.98, 0.98, 1.0)):
+    """Кровать: (x, y) — левый край матраса, y — верх матраса. Подушка слева."""
+    c.set_source_rgb(0.55, 0.35, 0.22)
+    c.rectangle(x - 30, y - 140, 32, 330); c.fill()
+    c.rectangle(x - 30, y + 60, w + 40, 40); c.fill()
+    c.rectangle(x + w - 4, y - 40, 26, 180); c.fill()
+    outline_rect(c, x, y, w, 60, sheet)
+    c.save(); c.translate(x + 90, y - 10); c.scale(1, 0.4); c.arc(0, 0, 80, 0, 2 * math.pi); c.restore()
+    c.set_source_rgb(1, 1, 1); c.fill_preserve(); c.set_source_rgb(*INK); c.set_line_width(3); c.stroke()
+
+
+def blanket(c, x0, x1, top, y_bed, col=(1.0, 0.72, 0.25)):
+    pts = [(x0, y_bed + 60), (x0 - 4, top + 30), (x0 + 40, top), ((x0 + x1) / 2, top - 14), (x1 - 30, top + 6),
+           (x1 + 12, y_bed + 10), (x1 + 12, y_bed + 70), (x0, y_bed + 70)]
+    _smooth(c, pts, closed=True)
+    c.set_source_rgb(*col); c.fill_preserve(); c.set_source_rgb(*INK); c.set_line_width(3.5); c.stroke()
+    for i in range(int((x1 - x0) // 80)):
+        c.arc(x0 + 60 + i * 80, top + 40, 10, 0, 2 * math.pi); c.set_source_rgb(0.95, 0.45, 0.35); c.fill()
+
+
+def nightstand(c, x, y):
+    outline_rect(c, x - 85, y, 170, 140, (0.62, 0.42, 0.28))
+    c.arc(x, y + 40, 6, 0, 2 * math.pi); c.set_source_rgb(*INK); c.fill()
+
+
+def alarm(c, x, y, ring=1.0, shake=0.0):
+    c.save(); c.translate(x, y); c.rotate(shake)
+    if ring:
+        glow(c, 0, 0, 130, (1, 0.4, 0.3), 0.4 * ring)
+    c.arc(0, 0, 52, 0, 2 * math.pi); c.set_source_rgb(0.95, 0.3, 0.3); c.fill_preserve()
+    c.set_source_rgb(*INK); c.set_line_width(4); c.stroke()
+    c.arc(0, 0, 40, 0, 2 * math.pi); c.set_source_rgb(1, 1, 1); c.fill()
+    c.set_source_rgb(*INK); c.set_line_width(4)
+    c.move_to(0, 0); c.line_to(0, -30); c.move_to(0, 0); c.line_to(18, 10); c.stroke()
+    for d in (-1, 1):
+        c.arc(d * 38, -52, 16, 0, 2 * math.pi); c.set_source_rgb(0.98, 0.8, 0.2); c.fill()
+        if ring:
+            for k in range(3):
+                c.move_to(d * (70 + k * 6), -40 - k * 18); c.line_to(d * (95 + k * 8), -50 - k * 22)
+                c.set_source_rgba(0.95, 0.3, 0.3, ring); c.set_line_width(4); c.stroke()
+    c.restore()
+
+
+def desk(c, x, y, w=420):
+    outline_rect(c, x - w / 2, y, w, 22, (0.70, 0.48, 0.30))
+    for lx in (x - w / 2 + 20, x + w / 2 - 30):
+        outline_rect(c, lx, y + 22, 12, 880 - y - 22, (0.62, 0.42, 0.26), lw=2)
+
+
+def chair(c, x, y, s=1.0, col=(0.85, 0.35, 0.3)):
+    """Стул под персонажа в позе sit_chair (лицом вправо)."""
+    seat = y - 92 * s
+    c.set_line_cap(cairo.LINE_CAP_ROUND)
+    for pts in ([(x - 46 * s, seat), (x - 50 * s, seat - 135 * s)], [(x - 46 * s, seat + 12 * s), (x - 48 * s, y)],
+                [(x + 40 * s, seat + 12 * s), (x + 42 * s, y)]):
+        for lw, col_ in ((13 * s, INK), (9 * s, col)):
+            c.move_to(*pts[0]); c.line_to(*pts[1]); c.set_source_rgb(*col_); c.set_line_width(lw); c.stroke()
+    outline_rect(c, x - 54 * s, seat, 100 * s, 14 * s, col)
+    outline_rect(c, x - 60 * s, seat - 140 * s, 30 * s, 60 * s, col)
+
+
+def laptop(c, x, y, screen=(0.55, 0.8, 1.0)):
+    c.move_to(x - 90, y); c.line_to(x + 90, y); c.line_to(x + 70, y - 10); c.line_to(x - 70, y - 10); c.close_path()
+    c.set_source_rgb(0.75, 0.77, 0.8); c.fill_preserve(); c.set_source_rgb(*INK); c.set_line_width(3); c.stroke()
+    c.move_to(x - 70, y - 10); c.line_to(x - 60, y - 120); c.line_to(x + 60, y - 120); c.line_to(x + 70, y - 10); c.close_path()
+    c.set_source_rgb(0.25, 0.27, 0.3); c.fill_preserve(); c.set_source_rgb(*INK); c.stroke()
+    c.move_to(x - 58, y - 18); c.line_to(x - 50, y - 110); c.line_to(x + 50, y - 110); c.line_to(x + 58, y - 18); c.close_path()
+    c.set_source_rgb(*screen); c.fill()
+
+
+def wall_clock(c, x, y, r=80, hour=1.5, minute=30):
+    c.arc(x, y, r, 0, 2 * math.pi); c.set_source_rgb(1, 1, 1); c.fill_preserve()
+    c.set_source_rgb(0.2, 0.45, 0.75); c.set_line_width(10); c.stroke()
+    for k in range(12):
+        a = 2 * math.pi * k / 12
+        c.move_to(x + (r - 18) * math.sin(a), y - (r - 18) * math.cos(a))
+        c.line_to(x + (r - 8) * math.sin(a), y - (r - 8) * math.cos(a))
+        c.set_source_rgb(*INK); c.set_line_width(3); c.stroke()
+    ah = 2 * math.pi * (hour % 12) / 12
+    am = 2 * math.pi * minute / 60
+    c.set_line_width(6); c.move_to(x, y); c.line_to(x + r * 0.5 * math.sin(ah), y - r * 0.5 * math.cos(ah)); c.stroke()
+    c.set_line_width(4); c.move_to(x, y); c.line_to(x + r * 0.75 * math.sin(am), y - r * 0.75 * math.cos(am)); c.stroke()
+    c.arc(x, y, 6, 0, 2 * math.pi); c.fill()
+
+
+def phone(c, x, y, w=60, h=110, angle=0.0, screen=(0.55, 0.8, 1.0), notif=False):
+    c.save(); c.translate(x, y); c.rotate(angle)
+    c.rectangle(-w / 2, -h / 2, w, h); c.set_source_rgb(0.15, 0.15, 0.18); c.fill_preserve()
+    c.set_source_rgb(*INK); c.set_line_width(3); c.stroke()
+    c.rectangle(-w / 2 + 6, -h / 2 + 10, w - 12, h - 20); c.set_source_rgb(*screen); c.fill()
+    if notif:
+        c.arc(w / 2 - 4, -h / 2 + 4, 11, 0, 2 * math.pi); c.set_source_rgb(0.95, 0.25, 0.2); c.fill()
+    c.restore()
+
+
+def mosque(c, x, base, s=1.0, wall=(0.98, 0.96, 0.92), dome=(0.15, 0.62, 0.5)):
+    outline_rect(c, x - 170 * s, base - 160 * s, 340 * s, 160 * s, wall)
+    c.move_to(x - 120 * s, base - 160 * s)
+    c.curve_to(x - 130 * s, base - 330 * s, x + 130 * s, base - 330 * s, x + 120 * s, base - 160 * s)
+    c.close_path(); c.set_source_rgb(*dome); c.fill_preserve(); c.set_source_rgb(*INK); c.set_line_width(3); c.stroke()
+    c.arc(x, base - 300 * s, 10 * s, 0, 2 * math.pi); c.set_source_rgb(0.98, 0.78, 0.25); c.fill()
+    for d in (-1, 1):
+        mx = x + d * 230 * s
+        outline_rect(c, mx - 18 * s, base - 420 * s, 36 * s, 420 * s, wall)
+        outline_rect(c, mx - 28 * s, base - 330 * s, 56 * s, 16 * s, dome)
+        c.move_to(mx - 22 * s, base - 420 * s); c.line_to(mx, base - 480 * s); c.line_to(mx + 22 * s, base - 420 * s)
+        c.close_path(); c.set_source_rgb(*dome); c.fill_preserve(); c.set_source_rgb(*INK); c.stroke()
+    for k in (-1, 0, 1):
+        ax = x + k * 90 * s
+        c.move_to(ax - 22 * s, base); c.line_to(ax - 22 * s, base - 70 * s)
+        c.curve_to(ax - 22 * s, base - 100 * s, ax + 22 * s, base - 100 * s, ax + 22 * s, base - 70 * s)
+        c.line_to(ax + 22 * s, base); c.set_source_rgb(0.2, 0.45, 0.75); c.fill()
+
+
+def kaaba(c, x, base, s=1.0):
+    w, h = 300 * s, 300 * s
+    c.move_to(x - w / 2, base); c.line_to(x - w / 2, base - h); c.line_to(x + w / 2, base - h); c.line_to(x + w / 2, base)
+    c.close_path(); c.set_source_rgb(0.08, 0.08, 0.09); c.fill_preserve(); c.set_source_rgb(*INK); c.set_line_width(4); c.stroke()
+    c.move_to(x + w / 2, base); c.line_to(x + w / 2 + 110 * s, base - 40 * s); c.line_to(x + w / 2 + 110 * s, base - h - 40 * s)
+    c.line_to(x + w / 2, base - h); c.close_path(); c.set_source_rgb(0.16, 0.16, 0.17); c.fill_preserve()
+    c.set_source_rgb(*INK); c.stroke()
+    c.move_to(x - w / 2 + 110 * s, base - h - 40 * s); c.line_to(x + w / 2 + 110 * s, base - h - 40 * s)
+    c.line_to(x + w / 2, base - h); c.line_to(x - w / 2, base - h); c.close_path()
+    c.set_source_rgb(0.2, 0.2, 0.22); c.fill_preserve(); c.set_source_rgb(*INK); c.stroke()
+    for (ax, ay, bx, by) in ((x - w / 2, base - h * 0.72, x + w / 2, base - h * 0.72),
+                             (x + w / 2, base - h * 0.72, x + w / 2 + 110 * s, base - h * 0.72 - 40 * s)):
+        c.move_to(ax, ay); c.line_to(bx, by); c.set_source_rgb(0.95, 0.75, 0.25); c.set_line_width(18 * s); c.stroke()
+    outline_rect(c, x + w * 0.18, base - h * 0.45, 60 * s, 110 * s, (0.85, 0.65, 0.25))
+
+
+def tree(c, x, base, s=1.0):
+    c.move_to(x - 26 * s, base); c.line_to(x - 16 * s, base - 260 * s); c.line_to(x + 16 * s, base - 260 * s)
+    c.line_to(x + 26 * s, base); c.close_path(); c.set_source_rgb(0.55, 0.36, 0.2); c.fill_preserve()
+    c.set_source_rgb(*INK); c.set_line_width(3); c.stroke()
+    for dx, dy, r in ((-90, -300, 110), (80, -310, 115), (0, -400, 130), (-140, -200, 80), (140, -210, 80)):
+        c.arc(x + dx * s, base + dy * s, r * s, 0, 2 * math.pi)
+        c.set_source_rgb(0.30, 0.68, 0.32); c.fill_preserve(); c.set_source_rgb(*INK); c.set_line_width(3); c.stroke()
+
+
+def sofa(c, x, y, col=(0.35, 0.55, 0.85)):
+    outline_rect(c, x - 220, y - 220, 440, 90, col)
+    outline_rect(c, x - 220, y - 130, 440, 90, col)
+    for d in (-1, 1):
+        outline_rect(c, x + d * 220 - (40 if d > 0 else 0), y - 170, 40, 130, col)
+    outline_rect(c, x - 200, y - 40, 20, 40, (0.4, 0.28, 0.18))
+    outline_rect(c, x + 180, y - 40, 20, 40, (0.4, 0.28, 0.18))
+
+
+def book_open(c, x, y, s=1.0, title=None):
+    for d in (-1, 1):
+        c.move_to(x, y - 10 * s)
+        c.curve_to(x + d * 60 * s, y - 40 * s, x + d * 140 * s, y - 30 * s, x + d * 170 * s, y - 50 * s)
+        c.line_to(x + d * 170 * s, y + 90 * s)
+        c.curve_to(x + d * 140 * s, y + 110 * s, x + d * 60 * s, y + 100 * s, x, y + 120 * s)
+        c.close_path(); c.set_source_rgb(0.99, 0.97, 0.9); c.fill_preserve()
+        c.set_source_rgb(*INK); c.set_line_width(3 * s); c.stroke()
+        for i in range(5):
+            yy = y + (5 + i * 18) * s
+            c.move_to(x + d * 20 * s, yy + 6 * s); c.line_to(x + d * 150 * s, yy - 6 * s)
+            c.set_source_rgba(0.25, 0.4, 0.6, 0.7); c.set_line_width(3 * s); c.stroke()
+
+
+def rope_knots(c, pts, knots, untied=(), sparkle=None):
+    """Верёвка по точкам pts с узлами в долях длины knots; untied — индексы развязанных."""
+    _smooth(c, pts)
+    c.set_source_rgb(0.45, 0.3, 0.2); c.set_line_width(9); c.stroke()
+    n = len(pts) - 1
+    for i, u in enumerate(knots):
+        k = min(n - 1, int(u * n)); f = u * n - k
+        x = pts[k][0] + (pts[k + 1][0] - pts[k][0]) * f
+        y = pts[k][1] + (pts[k + 1][1] - pts[k][1]) * f
+        if i in untied:
+            glow(c, x, y, 60, (1, 0.9, 0.5), 0.6)
+            continue
+        for a in (0, 1.2, 2.4):
+            c.save(); c.translate(x, y); c.rotate(a); c.scale(1, 0.55)
+            c.arc(0, 0, 24, 0, 2 * math.pi); c.restore()
+            c.set_source_rgb(0.30, 0.2, 0.13); c.set_line_width(8); c.stroke()
+
+
+def bubble(c, x, y, w, h, text, tail=None, fill=(1, 1, 1), color=INK, size=40, font="Neucha"):
+    r = 24
+    c.new_sub_path()
+    c.arc(x + w - r, y + r, r, -math.pi / 2, 0); c.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
+    c.arc(x + r, y + h - r, r, math.pi / 2, math.pi); c.arc(x + r, y + r, r, math.pi, 1.5 * math.pi)
+    c.close_path()
+    c.set_source_rgb(*fill); c.fill_preserve(); c.set_source_rgb(*INK); c.set_line_width(3.5); c.stroke()
+    if tail:
+        c.move_to(x + w * 0.3, y + h - 2); c.line_to(*tail); c.line_to(x + w * 0.45, y + h - 2)
+        c.set_source_rgb(*fill); c.fill_preserve(); c.set_source_rgb(*INK); c.stroke()
+    c.select_font_face(font, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+    c.set_font_size(size)
+    ext = c.text_extents(text)
+    c.move_to(x + (w - ext.width) / 2 - ext.x_bearing, y + (h - ext.height) / 2 - ext.y_bearing)
+    c.set_source_rgb(*color); c.show_text(text)
+
+
+def label(c, text, x, y, size=44, color=INK, font="Neucha", center=True):
+    c.select_font_face(font, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+    c.set_font_size(size)
+    ext = c.text_extents(text)
+    c.move_to(x - (ext.width / 2 + ext.x_bearing if center else 0), y)
+    c.set_source_rgb(*color); c.show_text(text)
