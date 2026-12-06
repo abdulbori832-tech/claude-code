@@ -482,16 +482,16 @@ def wing(ctx, x, y, s=1.0, flip=False, alpha=0.5):
         ctx.stroke()
 
 
-def to_numpy(surf):
-    """cairo ARGB32 → RGB uint8 + бумажная текстура + виньетка."""
+def to_numpy(surf, vignette=0.32, grain=5.0):
+    """cairo ARGB32 → RGB uint8 + бумажная текстура + виньетка (для яркого стиля — слабее)."""
     buf = np.ndarray((H, W, 4), np.uint8, surf.get_data())
     rgb = buf[:, :, [2, 1, 0]].astype(np.float32)
     rng = np.random.default_rng(7)
-    noise = rng.normal(0, 5.0, (H // 2, W // 2)).repeat(2, 0).repeat(2, 1)[:H, :W]
+    noise = rng.normal(0, grain, (H // 2, W // 2)).repeat(2, 0).repeat(2, 1)[:H, :W]
     rgb += noise[:, :, None]
     yy, xx = np.mgrid[0:H, 0:W]
     v = ((xx - W / 2) / (W / 2)) ** 2 + ((yy - H / 2) / (H / 2)) ** 2
-    rgb *= (1 - 0.32 * np.clip(v, 0, 1.6) / 1.6)[:, :, None]
+    rgb *= (1 - vignette * np.clip(v, 0, 1.6) / 1.6)[:, :, None]
     return np.clip(rgb, 0, 255).astype(np.uint8)
 
 
