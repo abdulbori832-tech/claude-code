@@ -184,6 +184,7 @@ def s13():
 def s14():
     surf, c = new_canvas(1014)
     d2.sky_day(c, sun=None, top=(0.98, 0.85, 0.55), bottom=(1, 0.95, 0.8))
+    c.translate(0, -130)  # всё выше, чтобы подписи не уходили под субтитры
     for i, (lbl, kind) in enumerate((("зикр", "tasbih"), ("омовение", "drop"), ("намаз", "rug"))):
         x = 420 + i * 540
         glow(c, x, 420, 220, (1, 0.9, 0.5), 0.45)
@@ -456,7 +457,7 @@ def s34():
     d2.sky_day(c)
     d2.grass(c, 880)
     d2.tree(c, 960, 880, 1.45)
-    d2.bubble(c, 860, 900, 200, 80, "намаз", size=46, font="Caveat", fill=(1, 0.9, 0.5))
+    d2.bubble(c, 860, 700, 200, 80, "намаз", size=46, font="Caveat", fill=(1, 0.9, 0.5))
     for (t, x, y) in (("характер", 620, 380), ("спокойствие", 960, 260), ("решения", 1300, 380)):
         d2.bubble(c, x - 140, y - 50, 280, 80, t, size=40)
     return surf
