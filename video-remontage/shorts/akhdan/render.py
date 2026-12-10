@@ -104,7 +104,16 @@ def layout(text):
     return lines
 
 
-def draw_sub(frame, t):
+def ayah_k(t):
+    """0..1 — how much a Quran card is on screen right now."""
+    k = 0.0
+    for s0, s1, ar, ref in AYAT:
+        if s0 - 0.3 <= t <= s1 + 0.6:
+            k = max(k, ease((t - s0 + 0.3) / 0.8) * (1 - ease((t - s1 - 0.1) / 0.6)))
+    return k
+
+
+def draw_sub(frame, t, yc=540):
     cur = None
     for s0, s1, text, acc in SUBS:
         if s0 - 0.15 <= t <= s1 + 0.6:
@@ -115,7 +124,7 @@ def draw_sub(frame, t):
     lines = layout(text)
     total = sum(len(w) + 1 for ln in lines for w in ln)
     lh = 58
-    y0 = 905 - lh * len(lines) / 2
+    y0 = yc - lh * len(lines) / 2
     band = Image.new("RGBA", (W, int(lh * len(lines) + 64)), (0, 0, 0, 0))
     ImageDraw.Draw(band).rounded_rectangle((W / 2 - 880, 0, W / 2 + 880, band.height), 30, fill=(0, 0, 0, int(80 * a)))
     frame.paste(band, (0, int(y0 - 26)), band)
@@ -156,7 +165,7 @@ def frame_at(t):
     calm_layer(frame, t, ch)
     draw_titles(frame, t, ch)
     draw_ayah(frame, t)
-    draw_sub(frame, t)
+    draw_sub(frame, t, yc=lerp(540, 905, ayah_k(t)))  # centre; moves down while a Quran card is shown
     put(frame, text_img("s u n n a", RC.serif(26, 600), (170, 178, 178)), W - 120, H - 40, 0.8)
     if t < 1.0:
         frame = Image.blend(Image.new("RGB", (W, H), (0, 0, 0)), frame, eio(t / 1.0))
