@@ -198,6 +198,8 @@ def render_timed_scene(args):
         frame = np.asarray(src_img.resize((VW, VH), Image.BILINEAR,
                                           box=(cx - cw / 2, cy - ch / 2, cx + cw / 2, cy + ch / 2))
                            ).astype(np.float32) / 255.0
+        if GRADE:
+            frame = grade_frame(frame, GRADE)
         for a, b, cap in segs:
             if a <= tt <= b:
                 al = max(0.0, min(1.0, (tt - a) / 0.3, (b - tt) / 0.3))
@@ -220,6 +222,19 @@ def render_timed_scene(args):
 
 
 END_T = 0.0
+GRADE = None  # цветокоррекция проекта (timeline.GRADE), применяется до субтитров
+
+
+def grade_frame(frame, g):
+    """Мягкая цветокоррекция: насыщенность, контраст, подъём теней, тёплый оттенок."""
+    lum = frame @ np.array([0.299, 0.587, 0.114], np.float32)
+    frame = lum[:, :, None] + (frame - lum[:, :, None]) * g.get("sat", 1.0)
+    frame = 0.5 + (frame - 0.5) * g.get("contrast", 1.0)
+    lift = g.get("lift", 0.0)
+    frame = lift + frame * (1 - lift)
+    tint, mix = np.array(g.get("tint", (1, 1, 1)), np.float32), g.get("tint_mix", 0.0)
+    frame = frame * (1 - mix) + tint * mix * (0.5 + 0.5 * frame)
+    return np.clip(frame, 0, 1)
 
 
 def load_actor(proj, scene_no):
@@ -269,7 +284,9 @@ def main_voice():
     spec.loader.exec_module(tl)
     CAPTIONS, END, SCENES = tl.CAPTIONS, tl.END, tl.SCENES
     END_T = END
-    voice = proj / "voice.mp3"
+    global GRADE
+    GRADE = getattr(tl, "GRADE", None)
+    voice = proj / getattr(tl, "VOICE", "voice.mp3")
     jobs = [(i, sc, CAPTIONS, OUT / f"part_{i:02d}.mp4", proj) for i, sc in enumerate(SCENES)]
     with ProcessPoolExecutor(max_workers=4) as ex:
         results = sorted(ex.map(render_timed_scene, jobs))

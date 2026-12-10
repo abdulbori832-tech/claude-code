@@ -2,3 +2,6 @@ out/*.mp4
 out/*.log
 out/parts.txt
 __pycache__/
+v5_salah/voice_raw.wav
+v5_salah/voice_clean.wav
+*.wav
